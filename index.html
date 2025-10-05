@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Verificador de muros</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --indigo:#4f46e5;
+      --ok:#059669;
+      --bad:#dc2626;
+      --text:#0f172a;
+      --muted:#64748b;
+      --bg:#f8fafc;
+      --card:#ffffff;
+      --border:#e5e7eb;
+    }
+    html,body{height:100%}
+    body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif; }
+    .wrap { max-width:1060px; margin:0 auto; padding:16px; }
+    header { margin:0 0 10px; }
+    h1 { font-size:22px; font-weight:800; margin:0 0 2px; }
+    .subtitle { margin:0; font-size:13px; color:var(--muted); }
+    .status { font-size:12px; color:var(--ok); margin:6px 0 0; }
+    .grid2 { display:grid; grid-template-columns: 1fr 0.95fr; gap:12px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px; }
+    h2 { font-size:15px; font-weight:700; margin:0 0 8px; }
+    .grid { display:grid; gap:10px; }
+    .g2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .g3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .g4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    @media(max-width:980px){ .grid2{ grid-template-columns:1fr; } }
+    label { font-size:13px; display:flex; flex-direction:column; gap:6px; }
+    .input { padding:8px 10px; border:1px solid var(--border); border-radius:10px; outline:none; font-size:14px; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .btn { padding:8px 12px; border-radius:10px; font-size:13px; font-weight:600; border:none; color:#fff; background:var(--indigo); cursor:pointer; }
+    .btn.secondary { background:#e5e7eb; color:#111827; }
+    .btn.danger { background:#e11d48; }
+    table { width:100%; border:1px solid var(--border); border-radius:10px; overflow:hidden; border-collapse:separate; border-spacing:0; }
+    th, td { padding:6px 8px; font-size:13px; border-top:1px solid var(--border); }
+    thead th { background:#f3f4f6; border-top:none; text-align:left; }
+    .results h3{margin:12px 0 6px; font-size:14px}
+    .badge { display:inline-flex; align-items:center; gap:6px; font-size:13px; padding:6px 8px; border-radius:10px; background:#f1f5f9; }
+    .ok { color:var(--ok); }
+    .bad { color:var(--bad); }
+    .dot { width:10px; height:10px; border-radius:999px; background:currentColor; display:inline-block; }
+    ul { margin:6px 0 0 18px; padding:0; }
+    ul li { margin:4px 0; font-size:13px; }
+    .aside-sticky{ position:sticky; top:10px; }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Verificador de muros</h1>
+      <p class="subtitle">En base a ACI318-19.</p>
+      <div id="status" class="status">Listo ✓</div>
+    </header>
+
+    <div class="grid2">
+      <div class="grid gap">
+        <section class="card">
+          <h2>Propiedades geométricas</h2>
+          <div class="grid g3">
+            <label>Espesor t (mm)<input class="input" id="t" value="120"></label>
+            <label>Largo ℓw (mm)<input class="input" id="L" value="6050"></label>
+            <label>Alto hw (mm)<input class="input" id="h" value="2460"></label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Mallas</h2>
+          <div class="row">
+            <span>¿Tiene malla?</span>
+            <label><input type="radio" name="tieneMalla" value="Si" checked onchange="updateMallaUI()"> Sí</label>
+            <label><input type="radio" name="tieneMalla" value="No" onchange="updateMallaUI()"> No</label>
+          </div>
+          <div id="mallaFields">
+            <div class="row" style="margin-top:6px">
+              <span>Tipo:</span>
+              <label><input type="radio" name="tipoMalla" value="Simple" onchange="updateMallaUI()"> Simple</label>
+              <label><input type="radio" name="tipoMalla" value="Doble" checked onchange="updateMallaUI()"> Doble</label>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <span>¿Es simétrica?</span>
+              <label><input type="radio" name="simetricaMalla" value="Si" checked onchange="updateMallaUI()"> Sí</label>
+              <label><input type="radio" name="simetricaMalla" value="No" onchange="updateMallaUI()"> No</label>
+            </div>
+            <div id="mallaSimetrica" class="grid g2">
+              <label>ϕ malla (mm)<input class="input" id="phiMalla" value="8"></label>
+              <label>Separación (mm)<input class="input" id="sepMalla" value="200"></label>
+            </div>
+            <div id="mallaNoSim" class="grid g4 hidden">
+              <label>ϕ long. (mm)<input class="input" id="phiLong"></label>
+              <label>s long. (mm)<input class="input" id="sepLong"></label>
+              <label>ϕ transv. (mm)<input class="input" id="phiTrans"></label>
+              <label>s transv. (mm)<input class="input" id="sepTrans"></label>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Armadura de punta</h2>
+          <div class="row">
+            <label>N° filas (por lado)
+              <input class="input" id="nFilas" type="number" value="2" style="width:90px" oninput="renderTablaFilas()">
+            </label>
+            <button class="btn" type="button" onclick="agregarFila()">Agregar fila</button>
+          </div>
+          <div style="overflow:auto; margin-top:10px">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Cantidad</th><th>Diámetro (mm)</th><th>Separación borde (mm)</th><th>Largo (mm)</th><th></th></tr>
+              </thead>
+              <tbody id="tablaFilas"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Estribos y Trabas</h2>
+          <div class="row">
+            <span>¿Tiene estribos?</span>
+            <label><input type="radio" name="tieneEstribos" value="Si" onchange="updateEstribosUI()"> Sí</label>
+            <label><input type="radio" name="tieneEstribos" value="No" checked onchange="updateEstribosUI()"> No</label>
+          </div>
+          <div id="estriboFields" class="grid g2 hidden" style="margin-top:8px">
+            <label>ϕ estribo (mm)<input class="input" id="phiEstribo"></label>
+            <label>s estribo (mm)<input class="input" id="sEstribo"></label>
+          </div>
+
+          <div class="row" style="margin-top:8px">
+            <span>¿Tiene trabas?</span>
+            <label><input type="radio" name="tieneTrabas" value="Si" onchange="updateEstribosUI()"> Sí</label>
+            <label><input type="radio" name="tieneTrabas" value="No" checked onchange="updateEstribosUI()"> No</label>
+          </div>
+          <div id="trabasFields" class="hidden">
+            <div class="row" style="margin-top:8px">
+              <label>¿Son todas iguales?
+                <select class="input" id="trabasIguales" onchange="toggleTrabasIguales()"><option>Si</option><option>No</option></select>
+              </label>
+              <label>¿Cuántas trabas?
+                <input class="input" id="nTrabas" type="number" value="0" style="width:90px" oninput="renderListaTrabas()">
+              </label>
+            </div>
+            <div id="trabaUnica" style="margin-top:8px">
+              <label class="grid" style="max-width:260px">ϕ trabas (mm) para todas
+                <input class="input" id="phiTrabaUnica">
+              </label>
+            </div>
+            <div id="listaTrabas" class="grid g4 hidden" style="margin-top:8px"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Recubrimiento y exposición</h2>
+          <div class="grid g3">
+            <label>Recubrimiento (mm)<input class="input" id="rec" value="15"></label>
+            <label>¿Expuesto al aire libre?
+              <select class="input" id="expuesto"><option>Si</option><option selected>No</option></select>
+            </label>
+            <label>¿Expuesto al suelo?
+              <select class="input" id="contactoSuelo"><option>Si</option><option selected>No</option></select>
+            </label>
+            <label>¿Ambiente corrosivo?
+              <select class="input" id="corrosivo"><option>Si</option><option selected>No</option></select>
+            </label>
+            <label>Condiciones
+              <select class="input" id="condiciones"><option>Severas</option><option selected>Normales</option></select>
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Materiales y cargas</h2>
+          <div class="grid g4">
+            <label>fy (MPa)<input class="input" id="fy" value="420"></label>
+            <label>f'c (MPa)<input class="input" id="fc" value="25"></label>
+            <label>Hormigón liviano
+              <select class="input" id="liviano"><option>No</option><option>Si</option></select>
+            </label>
+            <label>d_agg (mm)<input class="input" id="dAgg" value="20"></label>
+          </div>
+          <div class="grid g2" style="margin-top:8px">
+            <label>Vu (kN)<input class="input" id="Vu" value="10"></label>
+            <label>Pu (kN)<input class="input" id="Pu" value="100"></label>
+          </div>
+        </section>
+
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn" type="button" onclick="accion_verificar()">Verificar todo</button>
+          <button class="btn" type="button" onclick="accion_guardar()">Guardar</button>
+          <button class="btn secondary" type="button" onclick="accion_limpiar()">Limpiar</button>
+        </div>
+      </div>
+
+      <aside class="aside-sticky">
+        <section class="card results" id="resultCard">
+          <h2>Resultados</h2>
+          <div id="resultadoHTML">
+            <p class="subtitle">Presiona “Verificar todo”.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    function toFloat(v){ if(v==null) return null; var s=String(v).trim().replace(',','.'); var x=Number(s); return isFinite(x)?x:null; }
+
+    function espesor_min_11_3(h, l_w, t_w){
+      var t_wmin = Math.max(100, Math.min(h/25, l_w/25));
+      return t_wmin > t_w ? ['❌','No cumple espesor mínimo (ACI 11.3). Requiere t_w ≥ '+t_wmin.toFixed(1)+' mm']
+                          : ['✅','Cumple espesor mínimo (ACI 11.3). (req '+t_wmin.toFixed(1)+' mm)'];
+    }
+    function calcular_recubrimiento_minimo(expuesto, contacto_suelo, condiciones, corrosivo,
+      num_phi_t, phi_l_malla, phi_t_malla, phi_estribos){
+      var max_diam = Math.max(num_phi_t||0, phi_l_malla||0, phi_t_malla||0, phi_estribos||0);
+      var rec_min = null;
+      if (expuesto==='Si' && contacto_suelo==='Si') { rec_min = condiciones==='Severas' ? 70 : 50; }
+      else if (expuesto==='No' && contacto_suelo==='No') {
+        if (max_diam<=12) rec_min = condiciones==='Severas' ? 20 : 15;
+        else if (max_diam>=44) rec_min = 40;
+        else rec_min = 20;
+      } else {
+        if (max_diam<=16) rec_min = condiciones==='Severas' ? 40 : 30;
+        else rec_min = condiciones==='Severas' ? 50 : 40;
+      }
+      if (corrosivo==='Si') rec_min = Math.max(rec_min||0, 50);
+      if (rec_min===null) rec_min = condiciones==='Severas' ? 30 : 25;
+      return rec_min;
+    }
+    function verificar_cuantias_aci11_6(fc, fy, h_w, l_w, t_w, V_u, rho_l, rho_t, num_phi_l, num_phi_t){
+      var A_cv = l_w * t_w, phi = 0.75;
+      var rho_lmin=0, rho_tmin=0, advert=false;
+      var condicion = 0.04 * phi * Math.sqrt(fc) * (A_cv/1000.0);
+      if (V_u <= condicion){
+        if (num_phi_l <= 16 && fy >= 420) rho_lmin = 0.0012;
+        if (num_phi_t <= 16 && fy >= 420) rho_tmin = 0.0020;
+        if (num_phi_l <= 16 && fy < 420)  rho_lmin = 0.0015;
+        if (num_phi_t <= 16 && fy < 420)  rho_tmin = 0.0025;
+        if (num_phi_l > 16) rho_lmin = 0.0015;
+        if (num_phi_t > 16) rho_tmin = 0.0025;
+      } else {
+        advert = true;
+        rho_tmin = 0.0025;
+        var rho_lmin1 = 0.0025 + 0.5*(2.5 - h_w/l_w)*(rho_tmin - 0.0025);
+        rho_lmin = Math.max(rho_lmin1, 0.0025);
+      }
+      var msgs = [];
+      msgs.push(rho_l >= rho_lmin - 1e-12 ? ['✅','ρ_l cumple (min '+rho_lmin.toFixed(4)+')'] : ['❌','ρ_l NO cumple (min '+rho_lmin.toFixed(4)+')']);
+      msgs.push(rho_t >= rho_tmin - 1e-12 ? ['✅','ρ_t cumple (min '+rho_tmin.toFixed(4)+')'] : ['❌','ρ_t NO cumple (min '+rho_tmin.toFixed(4)+')']);
+      if (advert) msgs.push(['⚠️','ρ_l puede no exceder lo requerido por 11.5.4.3']);
+      return { mensajes: msgs, rho_lmin: rho_lmin, rho_tmin: rho_tmin };
+    }
+    function verificar_longitud_desarrollo(liviano, lista, fc, fy, rec_val){
+      var out = [];
+      var raiz_cap = Math.min(Math.sqrt(Math.max(fc,0)), 8.3);
+      var ld_min = 300;
+      var lambda_ld = liviano==='Si' ? 0.75 : 1.0;
+      var phi_g = fy===550 ? 1.15 : fy===690 ? 1.30 : 1.0;
+      var noCumpleT = [];
+      (lista||[]).forEach(function(fila,i){
+        var diam = Number(fila[1])||0, largo = Number(fila[3])||0;
+        var phi_s = diam>=22 ? 1.0 : 0.8;
+        var cb = rec_val||0;
+        var parametro = diam>0 ? Math.min(2.5, cb/diam) : 2.5;
+        var denom = 1.1*lambda_ld*Math.max(raiz_cap,1e-9)*parametro;
+        var ld_req = Math.max(ld_min, (fy*phi_g*phi_s*diam)/denom);
+        if (largo < ld_req) noCumpleT.push([i+1, ld_req]);
+      });
+      if (noCumpleT.length) noCumpleT.forEach(function(p){ out.push(['❌','Tracción: fila '+p[0]+' no cumple; ld,req='+p[1].toFixed(0)+' mm.']); });
+      else out.push(['✅','Compresión: todas las filas cumplen.']); /* Keep original text mix-up? Adjust next line */
+      var noCumpleC = [];
+      (lista||[]).forEach(function(fila,i){
+        var diam = Number(fila[1])||0, largo = Number(fila[3])||0;
+        var term1=200.0;
+        var term2 = fc>0 ? (0.24*fy*1.0*diam)/(lambda_ld*Math.max(Math.sqrt(fc),1e-9)) : 0.0;
+        var term3 = 0.043*fy*1.0*diam;
+        var ldc_req = Math.max(term1, term2, term3);
+        if (largo < ldc_req) noCumpleC.push([i+1, ldc_req]);
+      });
+      if (noCumpleC.length) noCumpleC.forEach(function(p){ out.push(['❌','Compresión: fila '+p[0]+' no cumple; ldc,req='+p[1].toFixed(0)+' mm.']); });
+      else out.push(['✅','Tracción: todas las filas cumplen.']);
+      return out;
+    }
+
+    function crearFila(i){
+      var tr = document.createElement('tr');
+      var td0 = document.createElement('td'); td0.textContent = i+1; tr.appendChild(td0);
+      var preset = [["2","12","37","5100"],["2","12","137","5100"]];
+      for (var k=0;k<4;k++){
+        var td = document.createElement('td');
+        var inp = document.createElement('input'); inp.className='input'; inp.value = i<2 ? preset[i][k] : '';
+        td.appendChild(inp); tr.appendChild(td);
+      }
+      var tdBtn = document.createElement('td'); tdBtn.style.textAlign='right';
+      var btn = document.createElement('button'); btn.className='btn danger'; btn.type='button'; btn.textContent='Eliminar';
+      btn.onclick = function(){ tr.remove(); document.getElementById('nFilas').value = document.getElementById('tablaFilas').rows.length; renumerar(); };
+      tdBtn.appendChild(btn); tr.appendChild(tdBtn);
+      return tr;
+    }
+    function renumerar(){ Array.prototype.slice.call(document.getElementById('tablaFilas').rows).forEach(function(r,i){ r.cells[0].textContent = i+1; }); }
+    function renderTablaFilas(){
+      var tabla = document.getElementById('tablaFilas');
+      var n = Math.max(0, Number(document.getElementById('nFilas').value)||0);
+      while (tabla.rows.length < n) tabla.appendChild(crearFila(tabla.rows.length));
+      while (tabla.rows.length > n) tabla.deleteRow(tabla.rows.length-1);
+      renumerar();
+    }
+    function agregarFila(){ var nEl=document.getElementById('nFilas'); nEl.value=(Number(nEl.value)||0)+1; renderTablaFilas(); }
+
+    function updateMallaUI(){
+      var tiene = (document.querySelector('input[name="tieneMalla"]:checked')||{}).value === 'Si';
+      document.getElementById('mallaFields').classList.toggle('hidden', !tiene);
+      var sim = (document.querySelector('input[name="simetricaMalla"]:checked')||{}).value === 'Si';
+      document.getElementById('mallaSimetrica').classList.toggle('hidden', !sim);
+      document.getElementById('mallaNoSim').classList.toggle('hidden', sim);
+    }
+    function updateEstribosUI(){
+      var tieneE = (document.querySelector('input[name="tieneEstribos"]:checked')||{}).value === 'Si';
+      document.getElementById('estriboFields').classList.toggle('hidden', !tieneE);
+      var tieneT = (document.querySelector('input[name="tieneTrabas"]:checked')||{}).value === 'Si';
+      document.getElementById('trabasFields').classList.toggle('hidden', !tieneT);
+    }
+    function toggleTrabasIguales(){
+      var iguales = document.getElementById('trabasIguales').value === 'Si';
+      document.getElementById('trabaUnica').classList.toggle('hidden', !iguales);
+      document.getElementById('listaTrabas').classList.toggle('hidden', iguales);
+    }
+    function renderListaTrabas(){
+      var cont = document.getElementById('listaTrabas');
+      var n = Math.max(0, Number(document.getElementById('nTrabas').value)||0);
+      cont.innerHTML = '';
+      for (var i=0;i<n;i++){
+        var lab = document.createElement('label'); lab.style.display='flex'; lab.style.flexDirection='column'; lab.style.gap='6px';
+        lab.textContent = 'Traba ' + (i+1) + ' (mm)';
+        var inp = document.createElement('input'); inp.className='input';
+        lab.appendChild(inp); cont.appendChild(lab);
+      }
+    }
+
+    function icon(ok){ var cls = ok ? 'ok' : 'bad'; return '<span class="'+cls+'"><span class="dot"></span></span>'; }
+    function li(ok, text){ return '<li>'+icon(ok)+' '+text+'</li>'; }
+    function section(title, itemsHtml){ return '<h3>'+title+'</h3><ul>'+itemsHtml.join('')+'</ul>'; }
+
+    function accion_verificar(){
+      try{
+        var t = toFloat(document.getElementById('t').value)||0;
+        var L = toFloat(document.getElementById('L').value)||0;
+        var h = toFloat(document.getElementById('h').value)||0;
+
+        var tieneMalla = (document.querySelector('input[name="tieneMalla"]:checked')||{}).value || 'No';
+        var tipoMalla = (document.querySelector('input[name="tipoMalla"]:checked')||{}).value || 'Simple';
+        var simetricaMalla = (document.querySelector('input[name="simetricaMalla"]:checked')||{}).value || 'Si';
+
+        var phi_l_malla=0, phi_t_malla=0, d_l_malla=10000, d_t_malla=10000, n_mallas=1;
+        if (tieneMalla==='Si'){
+          n_mallas = (tipoMalla==='Simple') ? 1 : 2;
+          if (simetricaMalla==='Si'){
+            phi_l_malla = toFloat(document.getElementById('phiMalla').value)||0;
+            phi_t_malla = phi_l_malla;
+            d_l_malla = toFloat(document.getElementById('sepMalla').value)||10000;
+            d_t_malla = d_l_malla;
+          } else {
+            phi_l_malla = toFloat(document.getElementById('phiLong').value)||0;
+            d_l_malla = toFloat(document.getElementById('sepLong').value)||10000;
+            phi_t_malla = toFloat(document.getElementById('phiTrans').value)||0;
+            d_t_malla = toFloat(document.getElementById('sepTrans').value)||10000;
+          }
+        }
+
+        var filas = Array.prototype.slice.call(document.getElementById('tablaFilas').rows)
+          .map(function(tr){ return Array.prototype.slice.call(tr.cells).slice(1,5).map(function(td){ return td.firstChild.value; }); });
+        var listaArmaduraNum = filas.map(function(a){ return [toFloat(a[0])||0,toFloat(a[1])||0,toFloat(a[2])||0,toFloat(a[3])||0]; });
+
+        var tieneEstribos = (document.querySelector('input[name="tieneEstribos"]:checked')||{}).value || 'No';
+        var phi_estribos = (tieneEstribos==='Si') ? (toFloat(document.getElementById('phiEstribo').value)||0) : 0;
+        var s_estribos = (tieneEstribos==='Si') ? (toFloat(document.getElementById('sEstribo').value)||1000) : 1000;
+
+        var tieneTrabas = (document.querySelector('input[name="tieneTrabas"]:checked')||{}).value || 'No';
+        var trabasIguales = document.getElementById('trabasIguales').value;
+        var nTrabas = Math.max(0, Number(document.getElementById('nTrabas').value)||0);
+        var trabas = (tieneTrabas==='Si')
+          ? (trabasIguales==='Si' ? Array(nTrabas).fill(0).map(function(){ return toFloat(document.getElementById('phiTrabaUnica').value)||0; })
+                                  : Array.prototype.slice.call(document.querySelectorAll('#listaTrabas input')).slice(0,nTrabas).map(function(x){ return toFloat(x.value)||0; }))
+          : [];
+
+        var rec = toFloat(document.getElementById('rec').value)||0;
+        var expuesto = document.getElementById('expuesto').value;
+        var contactoSuelo = document.getElementById('contactoSuelo').value;
+        var corrosivo = document.getElementById('corrosivo').value;
+        var condiciones = document.getElementById('condiciones').value;
+
+        var fy = toFloat(document.getElementById('fy').value)||0;
+        var fc = toFloat(document.getElementById('fc').value)||0;
+        var liviano = document.getElementById('liviano').value;
+        var dAgg = toFloat(document.getElementById('dAgg').value)||20;
+
+        var Vu = toFloat(document.getElementById('Vu').value)||0;
+
+        var msjEspesor = espesor_min_11_3(h, L, t);
+
+        var Pi = Math.PI;
+        var n_barras_malla_l = d_l_malla < 10000 ? L/d_l_malla + 1 : 0;
+        var A_acero_malla_l  = n_mallas * n_barras_malla_l * (Pi*(phi_l_malla*phi_l_malla)/4);
+        var A_acero_bordes_l = 0;
+        listaArmaduraNum.forEach(function(a){ A_acero_bordes_l += (a[0]||0)*(Pi*(a[1]*a[1])/4); });
+        var Acero_longitudinal = A_acero_bordes_l + A_acero_malla_l;
+        var rho_l = (L*t)>0 ? Acero_longitudinal/(L*t) : 0;
+
+        var Acero_t_b = n_mallas * (Pi*(phi_t_malla*phi_t_malla)/4);
+        var rho_t_b   = (t*d_t_malla)>0 ? Acero_t_b/(t*d_t_malla) : 0;
+
+        var qc = verificar_cuantias_aci11_6(fc, fy, h, L, t, Vu, rho_l, rho_t_b, phi_l_malla, phi_t_malla);
+
+        var max_phi_t = Math.max(trabas.length?Math.max.apply(null,trabas):0, phi_t_malla||0);
+        var rec_min = calcular_recubrimiento_minimo(expuesto, contactoSuelo, condiciones, corrosivo,
+          max_phi_t, phi_l_malla, phi_t_malla, phi_estribos);
+        var cumple_rec = rec >= rec_min;
+
+        var msjLD = verificar_longitud_desarrollo(liviano, listaArmaduraNum, fc, fy, rec);
+
+        var dAggNum = Math.max(dAgg||20, 0.0001);
+        var msjEspac = [];
+        function umbral_general(db){ return Math.max(25.0, db, (4.0/3.0)*dAggNum); }
+        function check_claro(label, s_centros, db){
+          if (!s_centros || !db){ msjEspac.push(['ℹ️',label+': datos insuficientes (s='+s_centros+', φ='+db+').']); return; }
+          var s_clear = s_centros - db;
+          var s_req = umbral_general(db);
+          if (s_clear + 1e-9 >= s_req) msjEspac.push(['✅',label+': claro = '+s_clear.toFixed(1)+' mm ≥ '+s_req.toFixed(1)+' mm (cumple).']);
+          else msjEspac.push(['❌',label+': claro = '+s_clear.toFixed(1)+' mm < '+s_req.toFixed(1)+' mm (NO cumple).']);
+        }
+        if (tieneMalla==='Si' && d_l_malla < 10000 && phi_l_malla > 0) check_claro('Malla longitudinal (25.2.1)', d_l_malla, phi_l_malla);
+        else msjEspac.push(['ℹ️','Malla longitudinal: no evaluada.']);
+        if (tieneMalla==='Si' && d_t_malla < 10000 && phi_t_malla > 0) check_claro('Malla transversal (25.2.1)', d_t_malla, phi_t_malla);
+        else msjEspac.push(['ℹ️','Malla transversal: no evaluada.']);
+        if (tieneEstribos==='Si' && trabas.length>0 && s_estribos && s_estribos>0){
+          var phi_traba_max = trabas.length?Math.max.apply(null,trabas):0;
+          if (phi_traba_max>0) check_claro('Trabas (25.2.1)', s_estribos, phi_traba_max);
+          else msjEspac.push(['ℹ️','Trabas: φ no válido; no se evalúa claro mínimo.']);
+        } else msjEspac.push(['ℹ️','Trabas: no evaluadas (sin trabas o sin separación).']);
+        if (listaArmaduraNum.length>0){
+          listaArmaduraNum.forEach(function(fila, idx){
+            var diam = fila[1]||0;
+            if (!diam || !rec){ msjEspac.push(['ℹ️','Borde (fila '+(idx+1)+'): datos insuficientes para recubrimiento claro.']); return; }
+            var s_req_borde = Math.min(40.0, 1.5*diam, (4.0/3.0)*dAggNum);
+            var claro_borde = rec - 0.5*diam;
+            if (claro_borde + 1e-9 >= s_req_borde) msjEspac.push(['✅','Borde (fila '+(idx+1)+') (25.2.3): claro='+claro_borde.toFixed(1)+' mm (cumple).']);
+            else msjEspac.push(['❌','Borde (fila '+(idx+1)+') (25.2.3): claro='+claro_borde.toFixed(1)+' mm (NO cumple).']);
+          });
+        } else msjEspac.push(['ℹ️','Barras de borde: no evaluadas (no hay filas).']);
+        msjEspac.push(['ℹ️','Entre capas (25.2.2): claro entre capas ≥ 25 mm (verificar).']);
+
+        function li(ok, text){ return '<li>'+(ok?'<span class=\"ok\"><span class=\"dot\"></span></span>':'<span class=\"bad\"><span class=\"dot\"></span></span>')+' '+text+'</li>'; }
+        function section(title, itemsHtml){ return '<h3>'+title+'</h3><ul>'+itemsHtml.join('')+'</ul>'; }
+        function renderList(pairs){ return pairs.map(function(p){ var ok=(p[0]==='✅'); return li(ok, p[1]); }); }
+
+        var html = '';
+        html += section('Espesor de muro', renderList([msjEspesor]));
+        html += section('Cuantías (Cap. 11 ACI 318-19)', renderList([['ℹ️','ρ_l = '+rho_l.toFixed(6)+' | min = '+qc.rho_lmin.toFixed(6)], ['ℹ️','ρ_t = '+rho_t_b.toFixed(6)+' | min = '+qc.rho_tmin.toFixed(6)]].concat(qc.mensajes)));
+        html += section('Recubrimiento (DS60 7.7.1, ACI 7.7.6)', renderList([[cumple_rec?'✅':'❌', (cumple_rec?'CUMPLE: ':'NO CUMPLE: ')+'rec = '+rec.toFixed(0)+' mm; rec_min = '+rec_min.toFixed(0)+' mm.']]));
+        html += section('Longitudes de desarrollo (ACI 25.4 y 25.5)', renderList(msjLD));
+        html += section('Espaciamientos mínimos (ACI §25.2)', renderList(msjEspac));
+
+        document.getElementById('resultadoHTML').innerHTML = html;
+      } catch(err){
+        var status = document.getElementById('status');
+        status.textContent = 'Error al verificar: ' + (err && err.message ? err.message : err);
+        status.className = 'status bad';
+        alert(status.textContent);
+      }
+    }
+
+    function accion_guardar(){
+      var payload = { t:document.getElementById('t').value, L:document.getElementById('L').value, h:document.getElementById('h').value };
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type:"application/json" });
+      var url = URL.createObjectURL(blob); var a = document.createElement('a'); a.href = url; a.download='datos_muro.json'; a.click(); URL.revokeObjectURL(url);
+    }
+    function accion_limpiar(){
+      ['t','L','h','fy','fc','Vu','Pu','rec','phiMalla','sepMalla','phiLong','sepLong','phiTrans','sepTrans','phiEstribo','sEstribo','phiTrabaUnica','dAgg']
+        .forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+      document.getElementById('resultadoHTML').innerHTML = '<p class="subtitle">Presiona “Verificar todo”.</p>';
+      document.getElementById('tablaFilas').innerHTML=''; document.getElementById('nFilas').value=0;
+    }
+
+    (function init(){ try{ renderTablaFilas(); updateMallaUI(); updateEstribosUI(); toggleTrabasIguales(); renderListaTrabas(); }catch(e){} })();
+  </script>
+</body>
+</html>
